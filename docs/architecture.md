@@ -13,7 +13,8 @@ src/
   admin/       Admin use cases with injected dependencies: onboarding.ts (init-state, add-member, members), StateWorkspace
                (throwaway clone of the `state` branch), github-actions.ts (start workflow), member-input.ts (validation), git.ts.
   cli.ts       Thin entry point: looks the command up in the registry and runs it.
-public/        Static dashboard (vanilla HTML/JS, no build step).
+public/        Static dashboard (vanilla HTML/JS, no build step). The API returns hours as decimals; the page formats
+               them as `76h 18m` (`45 min` below an hour), km keep decimals.
 config/        challenge.json – declarative challenge definitions.
 ```
 
