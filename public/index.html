@@ -119,6 +119,18 @@
 const ICONS = { group: '🏆', biking: '🚴', walking: '🥾', running: '🏃', fitness: '🏋️' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+// Hours as h/min: 76.3 -> "76h 18m", 76 -> "76h", 0.75 -> "45 min". Km keep their decimals.
+const fmtHours = (hours) => {
+  const totalMinutes = Math.round(hours * 60);
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+  if (!wholeHours) return `${remainingMinutes} min`;
+  if (!remainingMinutes) return `${wholeHours.toLocaleString()}h`;
+  return `${wholeHours.toLocaleString()}h ${String(remainingMinutes).padStart(2, '0')}m`;
+};
+// Number without unit, for chart axes and bar labels.
+const fmtAmount = (n, unit) => (unit === 'h' ? fmtHours(n) : fmt(n));
+const fmtValue = (n, unit) => (unit === 'h' ? fmtHours(n) : `${fmt(n)} ${esc(unit)}`);
 const DAY = 86400000;
 
 function periodInfo(p) {
@@ -154,7 +166,7 @@ function leaderboard(c) {
       <span class="rank">${i + 1}</span>
       <div class="who"><div class="name">${esc(e.name)}</div>
         <div class="share"><div style="width:${max ? (e.total / max) * 100 : 0}%"></div></div></div>
-      <span class="value">${fmt(e.total)} ${c.unit}</span>
+      <span class="value">${fmtValue(e.total, c.unit)}</span>
     </li>`).join('') + '</ol>' + toggle;
 }
 
@@ -190,8 +202,8 @@ function hero(c, info) {
     </div>
     <div>
       <h2><span class="emoji">${ICONS[c.id] ?? '🏅'}</span>${esc(c.name)}</h2>
-      <div class="big">${fmt(c.total)} <small>/ ${fmt(c.goal)} ${c.unit}</small></div>
-      <div class="muted">${c.activityCount} activities · ${fmt(Math.max(c.goal - c.total, 0))} ${c.unit} to go${info.completed ? '' : ` · ${info.daysLeft} days left`}</div>
+      <div class="big">${fmtValue(c.total, c.unit)} <small>/ ${fmtValue(c.goal, c.unit)}</small></div>
+      <div class="muted">${c.activityCount} activities · ${fmtValue(Math.max(c.goal - c.total, 0), c.unit)} to go${info.completed ? '' : ` · ${info.daysLeft} days left`}</div>
       ${status}
       ${leaderboard(c)}
       <div class="more">View details →</div>
@@ -201,7 +213,7 @@ function hero(c, info) {
 function card(c) {
   return `<a class="card-link" href="${hashFor(route.quarter, c.id)}"><section class="card" style="height:100%">
     <h2><span class="emoji">${ICONS[c.id] ?? '🏅'}</span>${esc(c.name)}</h2>
-    <div class="total">${fmt(c.total)} <small>${c.unit}</small></div>
+    <div class="total">${fmtValue(c.total, c.unit)}</div>
     <div class="muted">${c.activityCount} activities</div>${leaderboard(c)}
     <div class="more">View details →</div></section></a>`;
 }
@@ -271,13 +283,13 @@ function lineChart(weeks, unit, goal, projected) {
   const y = (v) => T + (1 - v / maxY) * (H - T - B);
   const pts = weeks.map((w, i) => `${x(i)},${y(w.cumulative)}`).join(' ');
   const grid = [0, .25, .5, .75, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${y(maxY * f)}" y2="${y(maxY * f)}" stroke="#e9ecf4"/>
-    <text x="${L - 6}" y="${y(maxY * f) + 4}" text-anchor="end">${fmt(maxY * f)}</text>`).join('');
+    <text x="${L - 6}" y="${y(maxY * f) + 4}" text-anchor="end">${fmtAmount(maxY * f, unit)}</text>`).join('');
   const labels = weeks.map((w, i) => (i % Math.ceil(weeks.length / 8) === 0 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${w.weekStart.slice(5)}</text>` : '')).join('');
   const goalLine = goal ? `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="#66e09f" stroke-dasharray="5 4"/>
-    <text x="${W - R}" y="${y(goal) - 5}" text-anchor="end" style="fill:#0e8a4e">goal ${fmt(goal)} ${unit}</text>` : '';
+    <text x="${W - R}" y="${y(goal) - 5}" text-anchor="end" style="fill:#0e8a4e">goal ${fmtValue(goal, unit)}</text>` : '';
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">${grid}${goalLine}
     <polyline points="${pts}" fill="none" stroke="#212b46" stroke-width="3" stroke-linejoin="round"/>
-    ${weeks.map((w, i) => `<circle cx="${x(i)}" cy="${y(w.cumulative)}" r="3.5" fill="#212b46"><title>Week of ${w.weekStart}: ${fmt(w.total)} ${unit} (total ${fmt(w.cumulative)})</title></circle>`).join('')}${labels}</svg>`;
+    ${weeks.map((w, i) => `<circle cx="${x(i)}" cy="${y(w.cumulative)}" r="3.5" fill="#212b46"><title>Week of ${w.weekStart}: ${fmtValue(w.total, unit)} (total ${fmtValue(w.cumulative, unit)})</title></circle>`).join('')}${labels}</svg>`;
 }
 
 function barChart(values, labels, unit, color = '#212b46') {
@@ -285,39 +297,39 @@ function barChart(values, labels, unit, color = '#212b46') {
   const max = Math.max(...values, 1), bw = (W - gap * (values.length + 1)) / values.length;
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">${values.map((v, i) => {
     const h = (v / max) * (H - B - T), bx = gap + i * (bw + gap);
-    return `<rect x="${bx}" y="${H - B - h}" width="${bw}" height="${h}" rx="5" fill="${color}"><title>${labels[i]}: ${fmt(v)} ${unit}</title></rect>
-      <text x="${bx + bw / 2}" y="${H - B - h - 5}" text-anchor="middle">${v ? fmt(v) : ''}</text>
+    return `<rect x="${bx}" y="${H - B - h}" width="${bw}" height="${h}" rx="5" fill="${color}"><title>${labels[i]}: ${fmtValue(v, unit)}</title></rect>
+      <text x="${bx + bw / 2}" y="${H - B - h - 5}" text-anchor="middle">${v ? fmtAmount(v, unit) : ''}</text>
       <text x="${bx + bw / 2}" y="${H - 7}" text-anchor="middle">${labels[i]}</text>`;
   }).join('')}</svg>`;
 }
 
 const stat = (k, v, s = '') => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-const fmtDuration = (h) => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`; };
+const fmtDuration = fmtHours;
 
 function detailView(d) {
   const s = d.summary, u = s.unit;
   const pace = d.projectedTotal === undefined ? '' :
-    stat('Projected finish', `${fmt(d.projectedTotal)} ${u}`, d.projectedTotal >= s.goal ? 'on pace to reach the goal' : `${fmt(s.goal - d.projectedTotal)} ${u} short at this pace`);
+    stat('Projected finish', fmtValue(d.projectedTotal, u), d.projectedTotal >= s.goal ? 'on pace to reach the goal' : `${fmtValue(s.goal - d.projectedTotal, u)} short at this pace`);
   const maxSport = Math.max(...d.bySport.map((x) => x.total), 1);
   const sports = d.bySport.length ? '<ol>' + d.bySport.map((x) => `<li style="grid-template-columns:1fr auto"><div class="who"><div class="name">${esc(x.sportType)} <span class="muted">· ${x.count}×</span></div>
-      <div class="share"><div style="width:${(x.total / maxSport) * 100}%"></div></div></div><span class="value">${fmt(x.total)} ${u}</span></li>`).join('') + '</ol>'
+      <div class="share"><div style="width:${(x.total / maxSport) * 100}%"></div></div></div><span class="value">${fmtValue(x.total, u)}</span></li>`).join('') + '</ol>'
     : '<div class="empty">No activities yet.</div>';
   const members = `<table><tr><th>#</th><th>Member</th><th class="num">Total</th><th class="num">Activities</th><th class="num">Active days</th><th class="num">Best single</th></tr>${d.members.map((m, i) =>
-    `<tr class="${m.total === 0 ? 'zero' : ''}"><td>${i + 1}</td><td>${esc(m.name)}</td><td class="num"><strong>${fmt(m.total)} ${u}</strong></td><td class="num">${m.count}</td><td class="num">${m.activeDays}</td><td class="num">${fmt(m.best)} ${u}</td></tr>`).join('')}</table>`;
+    `<tr class="${m.total === 0 ? 'zero' : ''}"><td>${i + 1}</td><td>${esc(m.name)}</td><td class="num"><strong>${fmtValue(m.total, u)}</strong></td><td class="num">${m.count}</td><td class="num">${m.activeDays}</td><td class="num">${fmtValue(m.best, u)}</td></tr>`).join('')}</table>`;
   const fmtPace = (p) => p.unit === 'min/km'
     ? `${Math.floor(p.value)}:${String(Math.round((p.value % 1) * 60)).padStart(2, '0')} /km` : `${fmt(p.value)} km/h`;
   const recent = d.recent.length ? `<table><tr><th>Date</th><th>Member</th><th>Activity</th><th class="num">Time</th><th class="num">Distance</th><th class="num">Pace</th><th class="num">Avg HR</th></tr>${d.recent.map((a) =>
     `<tr><td>${fmtDate(a.date)}</td><td>${esc(a.member)}</td><td>${esc(a.name)} <span class="tag">${esc(a.sportType)}</span></td><td class="num">${fmtDuration(a.hours)}</td><td class="num">${a.hasDistance ? fmt(a.km) + ' km' : '–'}</td><td class="num">${a.pace ? fmtPace(a.pace) : '–'}</td><td class="num">${a.averageHeartrate ? a.averageHeartrate + ' bpm' : '–'}</td></tr>`).join('')}</table>`
     : '<div class="empty">No activities yet.</div>';
-  const biggest = d.biggest ? stat('Biggest activity', `${fmt(d.biggest.value)} ${u}`, `${esc(d.biggest.member)} · ${fmtDate(d.biggest.date)}`) : stat('Biggest activity', '–');
-  const pct = s.progress === undefined ? '' : stat('Progress', `${Math.round(s.progress * 100)}%`, `${fmt(s.total)} of ${fmt(s.goal)} ${u}`);
+  const biggest = d.biggest ? stat('Biggest activity', fmtValue(d.biggest.value, u), `${esc(d.biggest.member)} · ${fmtDate(d.biggest.date)}`) : stat('Biggest activity', '–');
+  const pct = s.progress === undefined ? '' : stat('Progress', `${Math.round(s.progress * 100)}%`, `${fmtValue(s.total, u)} of ${fmtValue(s.goal, u)}`);
 
   return `<div class="stats">
-      ${stat('Total', `${fmt(s.total)} ${u}`, `${s.activityCount} activities`)}${pct}${pace}
+      ${stat('Total', fmtValue(s.total, u), `${s.activityCount} activities`)}${pct}${pace}
       ${stat('Active days', d.activeDays, 'days with at least one activity')}
-      ${stat('Average', `${fmt(d.avgPerActivity)} ${u}`, 'per activity')}${biggest}</div>
-    <section class="card wide"><h2>📈 Progress per week</h2><div class="muted">Cumulative ${u}${s.goal ? ' vs. goal' : ''}</div>${lineChart(d.weekly, u, s.goal, undefined)}</section>
+      ${stat('Average', fmtValue(d.avgPerActivity, u), 'per activity')}${biggest}</div>
+    <section class="card wide"><h2>📈 Progress per week</h2><div class="muted">Cumulative ${esc(u)}${s.goal ? ' vs. goal' : ''}</div>${lineChart(d.weekly, u, s.goal, undefined)}</section>
     <section class="card"><h2>🗓️ Busiest weekday</h2>${barChart(d.weekdays, ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], u, '#66e09f')}</section>
     <section class="card"><h2>🏷️ By sport</h2>${sports}</section>
     <section class="card wide"><h2>👥 Members</h2>${members}</section>

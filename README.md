@@ -36,7 +36,8 @@ npm test
 ## Configuration
 `config/challenge.json` defines the `title`, the `firstQuarter` to track, the members and the challenges.
 A challenge has a `metric` (`movingTime` → hours, `elapsedTime` → hours, `distance` → km), the Strava
-`sportTypes` it counts (or `"*"`), an optional `goal`, and an optional `goalByQuarter` (e.g.
+`sportTypes` it counts (or `"*"`), an optional `goal` (hours stay numeric in the config, e.g. `700`; the dashboard
+shows hours as `76h 18m` / `45 min`, km with decimals), and an optional `goalByQuarter` (e.g.
 `{ "2026-Q3": 500 }`) to override the goal for a specific quarter. Adding a challenge is a JSON-only change
 (see `.github/skills/add-challenge`).
 
